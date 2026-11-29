@@ -15,7 +15,7 @@
 
 | Clase de BLD-AR     | Instancias | Motivo                          |
 |---------------------|-----------:|---------------------------------|
-| column              |        668 | Sin equivalente en FloorPlanCAD |
+| column              |        668 | Sin equivalente en FloorPlanCAD (se está agregando: `docs/COLUMNAS.md`) |
 | void                |        194 | Sin equivalente en FloorPlanCAD |
 | parapet_wall        |        115 | Equivalencia dudosa             |
 | railing             |         33 | Anotación distinta              |

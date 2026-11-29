@@ -51,7 +51,7 @@ Corta cada plano en tiles de 1024 px que se superponen un 20 %, pasa cada uno po
 
 **Pregunta:** ¿por qué el AP50-Seg de wall cae de 0.828 en el conjunto de test de FloorPlanCAD a 0.114 en BLD-AR (`01-YOLO26l-SEG-1024`)? Es la clase con más instancias y una de las que más cae: el 77 % viene del conjunto y el 23 % del cálculo, casi todo por la unión de SAHI (sección 1.2).
 
-**Resumen visual:** [`docs/HIPOTESIS_PAREDES.pdf`](HIPOTESIS_PAREDES.pdf) (fuente: [`docs/HIPOTESIS_PAREDES.html`](HIPOTESIS_PAREDES.html)).
+**Resumen visual:** [`docs/HIPOTESIS_PAREDES.pdf`](HIPOTESIS_PAREDES.pdf).
 
 **Hipótesis**
 

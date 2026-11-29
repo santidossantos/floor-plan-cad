@@ -77,6 +77,12 @@ INKSCAPE_LABEL_FALLBACK = {
     "A-楼电梯-电梯": "elevator",
 }
 
+# Capas CAD de columnas: FloorPlanCAD no tiene semantic-id de columna (ver docs/COLUMNAS.md).
+# Se excluyen la grilla de ejes, la decoración, las líneas ocultas o punteadas, los textos
+# y las cortinas enrollables.
+COLUMN_LAYER = re.compile(r"(?<![a-z])col(umn|um|u|s)?(?![a-z])|柱|^0?p?-?gzz?$", re.IGNORECASE)
+NOT_COLUMN_LAYER = re.compile(r"柱网|柱饰|不可见|虚线|dash|文字|text|卷帘", re.IGNORECASE)
+
 # Los trazos finos antialiasados casi nunca llegan a alfa 255 y quedarían gris
 # claro. Amplificar el alfa los lleva a casi negro sin perder el borde suave.
 INK_GAIN = 4
@@ -374,6 +380,19 @@ class InkscapeLabelSelection:
         return any(key in label for key in self.label_keys)
 
 
+def cad_layer(label):
+    """Nombre de la capa CAD: las de referencias externas se llaman "xref$0$capa"."""
+    return re.split(r"\$\d\$", label)[-1]
+
+
+class ColumnLayerSelection:
+    """Selecciona los elementos de las capas CAD de columnas, con o sin semantic-id."""
+
+    def __call__(self, element):
+        layer = cad_layer(element.get("inkscape_label", ""))
+        return bool(COLUMN_LAYER.search(layer)) and not NOT_COLUMN_LAYER.search(layer)
+
+
 class CompositeSelection:
     """Selecciona los elementos que cumplen alguna de las selecciones dadas."""
 
@@ -473,16 +492,22 @@ def is_thin(face, t):
     return fat.is_empty or fat.buffer(0.6 * t, quad_segs=4).area < 0.5 * face.area
 
 
+def closed_faces(lines):
+    """Caras cerradas que forman las líneas, unidas donde casi se tocan."""
+    outline = MultiLineString(lines)
+    noded = shapely.unary_union(shapely.snap(outline, outline, WALL_SNAP_TOLERANCE),
+                                grid_size=1e-4)
+    return list(polygonize(geometry_parts(noded)))
+
+
 def wall_region(lines, tree, border, t):
     """Une las caras angostas que encierran las líneas de pared.
 
     Las caras se arman con las líneas, los cierres virtuales y el borde del
     plano (la mayoría de los planos son recortes y las paredes llegan al borde).
     """
-    outline = MultiLineString(lines + end_caps(lines, tree, t) + [border.exterior])
-    noded = shapely.unary_union(shapely.snap(outline, outline, WALL_SNAP_TOLERANCE),
-                                grid_size=1e-4)
-    return unary_union([face for face in polygonize(geometry_parts(noded)) if is_thin(face, t)])
+    faces = closed_faces(lines + end_caps(lines, tree, t) + [border.exterior])
+    return unary_union([face for face in faces if is_thin(face, t)])
 
 
 def is_through_face(q, rings, t):
@@ -940,6 +965,73 @@ class WallDetector(SymbolDetector):
         return polygons
 
 
+class ColumnDetector(SymbolDetector):
+    """Un polígono por columna, como en BLD-AR (ver docs/COLUMNAS.md).
+
+    Cada columna son 4 trazos en una capa CAD de columnas. En cada capa se buscan
+    las caras cerradas rectangulares o redondas con tamaño de columna respecto del
+    espesor de muro; si dos se superponen (el contorno y su rayado) queda la mayor.
+    """
+
+    MIN_RECTANGULARITY = 0.95
+    MIN_CIRCULARITY = 0.85
+    # Lados de la columna, en espesores de muro
+    MIN_SHORT_SIDE = 0.5
+    MAX_LONG_SIDE = 6.0
+    MAX_ASPECT = 3.0
+    MAX_OVERLAP = 0.8
+    SIMPLIFY_TOLERANCE = 1e-3
+
+    def __init__(self, label, selection, border):
+        super().__init__(label, selection)
+        self.border = border
+
+    def detect(self, elements):
+        walls = [line for line in (wall_line(e) for e in elements
+                                   if e["semantic_id"] == SEMANTIC_IDS["wall"] and e["type"] == "path")
+                 if line is not None]
+        self.t = estimate_wall_thickness(walls)
+        return super().detect(elements)
+
+    def build_polygons(self, selected):
+        layers = defaultdict(list)
+        for element in selected:
+            layers[cad_layer(element["inkscape_label"])].append(element)
+
+        candidates = []
+        for group in layers.values():
+            lines = [line for line in (wall_line(e) for e in group if e["type"] == "path")
+                     if line is not None]
+            # El borde del plano cierra las columnas cortadas por el recorte
+            faces = closed_faces(lines + [self.border.exterior]) if lines else []
+            faces += [element_to_polygon(e) for e in group if e["type"] != "path"]
+            for face in faces:
+                if is_valid_polygon(face):
+                    face = Polygon(face.exterior)  # una columna con doble línea queda entera
+                    if self.is_column(face):
+                        candidates.append(face.simplify(self.SIMPLIFY_TOLERANCE))
+
+        columns = []
+        for face in sorted(candidates, key=lambda c: c.area, reverse=True):
+            if all(face.intersection(kept).area <= self.MAX_OVERLAP * face.area for kept in columns):
+                columns.append(face)
+        return columns
+
+    def is_column(self, face):
+        """Indica si la cara es rectangular o redonda y tiene tamaño de columna."""
+        mrr = face.minimum_rotated_rectangle
+        if face.area <= 0 or mrr.geom_type != "Polygon":
+            return False
+        rectangular = face.area >= self.MIN_RECTANGULARITY * mrr.area
+        round_ = 4 * math.pi * face.area / face.length ** 2 >= self.MIN_CIRCULARITY
+        corners = mrr.exterior.coords
+        short, long = sorted(math.dist(corners[i], corners[i + 1]) for i in range(2))
+        return ((rectangular or round_)
+                and short >= self.MIN_SHORT_SIDE * self.t
+                and long <= self.MAX_LONG_SIDE * self.t
+                and long <= self.MAX_ASPECT * short)
+
+
 class ClusterBBoxDetector(SymbolDetector):
     """Clustering espacial con una caja alineada a los ejes por cluster.
 
@@ -980,6 +1072,7 @@ def build_detectors(border):
         InstanceGroupDetector("opening_symbol", SemanticIdSelection("opening_symbol")),
         BandClusterDetector("curtwall", SemanticIdSelection("curtwall"), line_buffer=1.5),
         WallDetector("wall", SemanticIdSelection("wall"), border),
+        ColumnDetector("column", ColumnLayerSelection(), border),
         InstanceGroupDetector("table", CompositeSelection([
             SemanticIdSelection("table"),
             InkscapeLabelSelection("table", only_unlabeled=False),

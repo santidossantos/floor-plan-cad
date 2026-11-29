@@ -209,6 +209,95 @@
     "status": "done"
   },
   {
+    "id": "svg-columnas",
+    "categoria": "scripts",
+    "descripcion": "Agregar la clase column a floorplancad_to_labelme.py, etiquetada como en BLD-AR (un rectángulo por columna). FloorPlanCAD no tiene semantic-id de columna: cada columna son 4 paths de un segmento en una capa CAD de columnas (COLUMN, COLU, 柱, S-COLS…)",
+    "pasos": [
+      "Medir en los SVG las capas de columnas, las que hay que excluir (grilla de ejes, textos, cotas, rayados, muros de corte) y las columnas etiquetadas como wall",
+      "Comparar con las columnas de BLD-AR la forma, el tamaño respecto del espesor del muro y cómo se ven en la imagen",
+      "Proponer al usuario el criterio de detección: capas (sin el prefijo xref$0$) y exclusiones, filtro geométrico, y qué hacer con las columnas chicas (构造柱), las redondas y las cortadas por el borde",
+      "Implementar el criterio aprobado",
+      "Comparar visualmente las columnas detectadas sobre una muestra de planos",
+      "Documentar en docs/COLUMNAS.md el criterio y la cantidad de columnas por conjunto"
+    ],
+    "verificacion": "En una muestra de planos, cada columna queda como un polígono propio y no hay columnas espurias (comparación visual aprobada por el usuario); docs/COLUMNAS.md tiene el criterio y las cantidades",
+    "requiere_servidor": false,
+    "status": "in progress"
+  },
+  {
+    "id": "svg-paredes-como-bldar",
+    "categoria": "scripts",
+    "descripcion": "Cambiar el etiquetado de wall en floorplancad_to_labelme.py para que siga la lógica de BLD-AR: donde hay columna no hay pared, y las paredes se cortan en las columnas y en las aberturas. Hoy usa el criterio de pared pasante y deja las columnas dentro de la pared (docs/PAREDES.md)",
+    "pasos": [
+      "Comparar cómo cortan las paredes los dos conjuntos: dónde termina cada pared (columna, abertura u otra pared), cuántas columnas toca y cuántas tienen L o T",
+      "Proponer al usuario el criterio de corte, incluidas las líneas de pared que atraviesan columnas, si se quitan los cortes de pared pasante, las T entre muros de distinto espesor y los cortes artificiales de split_holes y split_oversized",
+      "Implementar el criterio aprobado",
+      "Comparar visualmente las paredes antes y después sobre una muestra de planos, y repetir las medidas del primer paso",
+      "Actualizar docs/PAREDES.md"
+    ],
+    "verificacion": "En una muestra de planos, ninguna pared se superpone con una columna y las paredes cortan como en BLD-AR (comparación visual aprobada por el usuario); docs/PAREDES.md tiene la tabla que compara los dos conjuntos",
+    "requiere_servidor": false,
+    "status": "not started"
+  },
+  {
+    "id": "muros-sin-etiquetar-floorplancad",
+    "categoria": "datos",
+    "descripcion": "¿Cuántos muros de FloorPlanCAD quedaron sin etiquetar y qué conviene hacer? En algunos planos, elementos de las capas de muros no tienen la clase wall (p. ej. A-WALL en 0014-0052): en el test el modelo los marca y cuentan como error, y en entrenamiento aprende que no son pared",
+    "pasos": [
+      "Medir, en train y en test, cuántos planos tienen elementos sin la clase wall en las capas de muros (con \"WALL\" o \"墙\" en el nombre) y qué parte del dibujo de muros representan",
+      "Mostrar al usuario ejemplos de planos afectados: plano, etiqueta actual y elementos sin clase",
+      "Proponer opciones (dejarlo como está, etiquetar esos muros, sacar los planos afectados o ignorar esas zonas al evaluar), teniendo en cuenta que el respaldo por capa se quitó porque traía rayados, parquet y columnas (docs/PAREDES.md)",
+      "Documentar la decisión en docs/PAREDES.md"
+    ],
+    "verificacion": "La decisión queda aprobada por el usuario y documentada en docs/PAREDES.md, con la cantidad de planos afectados en train y en test",
+    "requiere_servidor": false,
+    "status": "not started"
+  },
+  {
+    "id": "regenerar-datasets-columnas",
+    "categoria": "datos",
+    "descripcion": "Agregar column a las clases del dataset YOLO (CLASSES en floorplancad_labeled_to_yolo.py) y regenerar los datasets LabelMe y YOLO con el etiquetado nuevo de column y wall",
+    "pasos": [
+      "Agregar column a CLASSES",
+      "Regenerar los LabelMe de train-00, train-01 y test-00, y el dataset YOLO",
+      "Comprobar que el split es el mismo que antes (mismos planos en train, val y test) y contar las instancias por clase, antes y después",
+      "El usuario sube el dataset al servidor",
+      "Actualizar README.md"
+    ],
+    "verificacion": "El yaml del dataset tiene 31 clases, el split es igual al anterior y las instancias por clase quedan documentadas",
+    "requiere_servidor": false,
+    "status": "not started"
+  },
+  {
+    "id": "entrenamiento-columnas",
+    "categoria": "entrenamiento",
+    "descripcion": "Entrenar 05-YOLO26l-SEG-1024-COLUMN sobre el dataset con column, con la misma configuración que 01-YOLO26l-SEG-1024 (yolo26l-seg, imgsz 1024, ruido analógico), para aislar el efecto del etiquetado nuevo",
+    "pasos": [
+      "Revisar el notebook de entrenamiento (lee las clases del yaml del dataset)",
+      "El usuario entrena en el servidor y deja la corrida en runs/",
+      "Agregar la fila a docs/HISTORICO.md, aclarando que el test de FloorPlanCAD ahora tiene 31 clases y las paredes nuevas"
+    ],
+    "verificacion": "La corrida 05-YOLO26l-SEG-1024-COLUMN está en runs/ y tiene su fila en docs/HISTORICO.md",
+    "requiere_servidor": true,
+    "status": "not started"
+  },
+  {
+    "id": "evaluacion-bldar-columnas",
+    "categoria": "evaluacion",
+    "descripcion": "¿Cuánto sube el AP50-Seg de wall en BLD-AR si FloorPlanCAD corta las paredes en las columnas, como BLD-AR? (hipótesis de los profesores) Mapea column en la evaluación (BLD-AR pasa a 7 clases) y evalúa 05-YOLO26l-SEG-1024-COLUMN",
+    "pasos": [
+      "Agregar column al CLASS_MAP de scripts/evaluation/evaluate_bldar.ipynb (deja de ser zona ignorada)",
+      "Actualizar docs/MAPEO_CLASES.md y docs/EVALUACION.md (31 clases en FloorPlanCAD y 7 en BLD-AR)",
+      "El usuario evalúa en el servidor 05-YOLO26l-SEG-1024-COLUMN y, con las mismas 7 clases, 01-YOLO26l-SEG-1024, para comparar wall con el mismo cálculo",
+      "Completar las columnas de BLD-AR de la corrida 05 en docs/HISTORICO.md, con el mAP50 de 7 clases (las corridas anteriores quedan con 6)",
+      "Anotar en docs/CAIDA_RENDIMIENTO_BLDAR.md la hipótesis de columnas (sección 2.8 y su fila en la tabla de hipótesis), con el AP50-Seg de wall y de column de 05 contra 01",
+      "Decidir con el usuario si 05-YOLO26l-SEG-1024-COLUMN pasa a ser la corrida de referencia de las tareas de paredes"
+    ],
+    "verificacion": "docs/HISTORICO.md tiene el mAP50-Box y el mAP50-Seg de 7 clases de 05-YOLO26l-SEG-1024-COLUMN en BLD-AR, y docs/CAIDA_RENDIMIENTO_BLDAR.md (sección 2.8) tiene la hipótesis de columnas con su impacto en el AP50-Seg de wall",
+    "requiere_servidor": true,
+    "status": "not started"
+  },
+  {
     "id": "union-paredes-entre-tiles",
     "categoria": "evaluacion",
     "descripcion": "¿Cómo unir en BLD-AR los muros cortados entre tiles sin juntar paredes distintas? En BLD-AR la unión de SAHI junta los muros cortados entre tiles y elimina las predicciones repetidas donde los tiles se superponen, pero también junta paredes vecinas distintas (docs/CAIDA_RENDIMIENTO_BLDAR.md). Mide con el AP50-Seg de pared alternativas a la unión actual (p. ej. NMS), propuestas al usuario",
@@ -297,20 +386,6 @@
     ],
     "verificacion": "La hipótesis queda como confirmada o descartada en docs/CAIDA_RENDIMIENTO_BLDAR.md (sección 2.7), con su medida",
     "requiere_servidor": true,
-    "status": "not started"
-  },
-  {
-    "id": "muros-sin-etiquetar-floorplancad",
-    "categoria": "datos",
-    "descripcion": "¿Cuántos muros de FloorPlanCAD quedaron sin etiquetar y qué conviene hacer? En algunos planos, elementos de las capas de muros no tienen la clase wall (p. ej. A-WALL en 0014-0052): en el test el modelo los marca y cuentan como error, y en entrenamiento aprende que no son pared",
-    "pasos": [
-      "Medir, en train y en test, cuántos planos tienen elementos sin la clase wall en las capas de muros (con \"WALL\" o \"墙\" en el nombre) y qué parte del dibujo de muros representan",
-      "Mostrar al usuario ejemplos de planos afectados: plano, etiqueta actual y elementos sin clase",
-      "Proponer opciones (dejarlo como está, etiquetar esos muros, sacar los planos afectados o ignorar esas zonas al evaluar), teniendo en cuenta que el respaldo por capa se quitó porque traía rayados, parquet y columnas (docs/PAREDES.md)",
-      "Documentar la decisión en docs/PAREDES.md"
-    ],
-    "verificacion": "La decisión queda aprobada por el usuario y documentada en docs/PAREDES.md, con la cantidad de planos afectados en train y en test",
-    "requiere_servidor": false,
     "status": "not started"
   },
   {
