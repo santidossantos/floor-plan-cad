@@ -43,4 +43,4 @@ Se descartan sus predicciones al evaluar en BLD-AR: TV_cabinet, airconditioner, 
 - BLD-AR anota solo elementos de arquitectura (25 clases): no tiene muebles, sanitarios ni electrodomésticos.
 - double_door no se mapea: la única puerta doble encontrada en BLD-AR está anotada como dos puertas, una por hoja, y FloorPlanCAD la anota como un solo polígono.
 - railing no se mapea: FloorPlanCAD la anota como una banda de ~23 px alrededor de las líneas de la baranda, y BLD-AR, como una tira de ~8 px (medianas en train de FloorPlanCAD y en BLD-AR con tiles de 1024 px; wall mide ~17 y ~18 px). Aunque el modelo ubique bien la baranda, el IoU de las máscaras no llega a 0.5: con el mapeo anterior, su AP50-Seg en BLD-AR dio 0.000 en las 4 corridas evaluadas.
-- wall: BLD-AR deja las L y T en un mismo polígono y corta en las columnas; FloorPlanCAD corta en los encuentros (ver `docs/PAREDES.md`).
+- wall: BLD-AR deja las L y T en un mismo polígono y corta en las columnas. Las corridas 00 a 04 se entrenaron con FloorPlanCAD cortado en los encuentros; el etiquetado actual sigue el criterio de BLD-AR (ver `docs/PAREDES.md`).

@@ -222,7 +222,7 @@
     ],
     "verificacion": "En una muestra de planos, cada columna queda como un polígono propio y no hay columnas espurias (comparación visual aprobada por el usuario); docs/COLUMNAS.md tiene el criterio y las cantidades",
     "requiere_servidor": false,
-    "status": "in progress"
+    "status": "done"
   },
   {
     "id": "svg-paredes-como-bldar",
@@ -237,7 +237,7 @@
     ],
     "verificacion": "En una muestra de planos, ninguna pared se superpone con una columna y las paredes cortan como en BLD-AR (comparación visual aprobada por el usuario); docs/PAREDES.md tiene la tabla que compara los dos conjuntos",
     "requiere_servidor": false,
-    "status": "not started"
+    "status": "in progress"
   },
   {
     "id": "muros-sin-etiquetar-floorplancad",

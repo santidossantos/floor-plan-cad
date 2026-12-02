@@ -1,18 +1,16 @@
-# Plan: svg-columnas
+# Plan: svg-paredes-como-bldar
 
-**Objetivo:** etiquetar column en FloorPlanCAD como en BLD-AR: un rectángulo por columna. FloorPlanCAD no tiene semantic-id de columna; cada columna son 4 paths de un segmento en una capa CAD de columnas.
+**Objetivo:** que wall en FloorPlanCAD siga la lógica de BLD-AR: donde hay columna no hay pared, y las paredes se cortan en las columnas y en las aberturas. Hoy se cortan con el criterio de pared pasante y dejan las columnas adentro (`docs/PAREDES.md`).
 
 ## Decisiones
-- Solo se agrega column a `scripts/conversion/floorplancad_to_labelme.py`. El corte de paredes en columnas queda para `svg-paredes-como-bldar`, y agregar column a `CLASSES`, para `regenerar-datasets-columnas`.
-- El análisis se hace con scripts de un solo uso en el scratchpad, sin cambiar los datasets.
-- El criterio de detección aprobado y cómo se maneja column en el proyecto están en `docs/COLUMNAS.md`.
+- Las columnas son las de `ColumnDetector` (`docs/COLUMNAS.md`).
+- Para comparar, se mide lo mismo en los dos conjuntos con el mismo script, sobre las etiquetas LabelMe: las de BLD-AR y las que genera `floorplancad_to_labelme.py` en una muestra de FloorPlanCAD.
+- El criterio de corte se propone al usuario antes de implementarlo.
 
 ## Pasos
-- [x] Medir en los SVG las capas de columnas, las que hay que excluir y las columnas etiquetadas como wall
-- [x] Comparar con las columnas de BLD-AR la forma, el tamaño respecto del espesor del muro y cómo se ven en la imagen
-- [x] Proponer al usuario el criterio de detección
-- [x] Documentar en `docs/COLUMNAS.md` el criterio y cómo se maneja column en el proyecto
+- [x] Comparar cómo cortan las paredes los dos conjuntos: dónde termina cada pared, cuántas columnas toca y cuántas tienen L o T
+- [x] Proponer al usuario el criterio de corte
 - [x] Implementar el criterio aprobado
-- [x] Comparar visualmente las columnas detectadas sobre una muestra de planos
-- [x] Completar en `docs/COLUMNAS.md` la cantidad de columnas de cada conjunto
+- [x] Comparar visualmente las paredes antes y después sobre una muestra de planos, y repetir las medidas del primer paso
+- [x] Actualizar `docs/PAREDES.md`
 - [ ] Aprobación del script resultante por el usuario.

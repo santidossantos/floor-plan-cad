@@ -23,8 +23,7 @@ import shapely
 from PIL import Image
 from shapely.affinity import rotate, scale
 from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon, box
-from shapely.ops import polygonize, split, unary_union
-from shapely.prepared import prep
+from shapely.ops import polygonize, unary_union
 from svg.path import parse_path
 
 
@@ -417,7 +416,7 @@ def envelope_shape(points):
 
 
 # ============================================================================
-# Paredes: relleno entre caras y cortes en los encuentros (ver docs/PAREDES.md)
+# Paredes: relleno entre las caras, sin las columnas (ver docs/PAREDES.md)
 # ============================================================================
 def wall_line(element):
     """Línea de un path de pared, sin puntos repetidos ni intermedios colineales."""
@@ -508,99 +507,6 @@ def wall_region(lines, tree, border, t):
     """
     faces = closed_faces(lines + end_caps(lines, tree, t) + [border.exterior])
     return unary_union([face for face in faces if is_thin(face, t)])
-
-
-def is_through_face(q, rings, t):
-    """Indica si el borde de la pared sigue recto a ambos lados de q (cara pasante de una T)."""
-    point = Point(q)
-    ring = min(rings, key=lambda r: r.distance(point))
-    if ring.distance(point) > 0.02 * t or ring.length < 3 * t:
-        return False
-    d0, s = ring.project(point), 1.5 * t
-    a = np.array(ring.interpolate((d0 + s) % ring.length).coords[0]) - q
-    b = np.array(ring.interpolate((d0 - s) % ring.length).coords[0]) - q
-    straight = abs(a[0] * b[1] - a[1] * b[0]) < 0.05 * t * s and a @ b < 0
-    return straight and min(np.linalg.norm(a), np.linalg.norm(b)) > 0.98 * s
-
-
-def cut_candidates(lines, region, t):
-    """Segmentos que podrían separar dos paredes.
-
-    Son las prolongaciones de cada línea más allá de sus extremos y los tramos
-    de línea que quedan dentro de la región (p. ej. la boca dibujada de una T).
-    """
-    for line in lines:
-        for p, u in line_ends(line):
-            ext = LineString([p, p + 2.2 * t * u])
-            for part in geometry_parts(ext.intersection(region)):
-                if (part.geom_type == "LineString" and not part.is_empty
-                        and Point(p).distance(Point(part.coords[0])) <= 1e-3 * t):
-                    yield part
-    rim = region.boundary.buffer(2e-3 * t)
-    on_rim = prep(rim)
-    for line in lines:
-        if not on_rim.contains(line):
-            for part in geometry_parts(line.difference(rim)):
-                if part.geom_type == "LineString" and not part.is_empty:
-                    yield part
-
-
-def junction_cuts(lines, region, t):
-    """Cortes en los encuentros de paredes.
-
-    Un candidato corta si atraviesa la pared (largo de hasta 2.1 t), continúa
-    en línea recta un borde de la región y no termina en medio de una cara
-    pasante: así, en una T la pared que sigue de largo no se corta.
-    """
-    inside = prep(region)
-    rings = [region.exterior] + list(region.interiors)
-    rim = prep(region.boundary.buffer(0.02 * t))
-    cuts = []
-    for part in cut_candidates(lines, region, t):
-        p, q = np.array(part.coords[0]), np.array(part.coords[-1])
-        length = np.linalg.norm(q - p)
-        if not (1e-3 * t < length <= 2.1 * t):
-            continue
-        if not inside.contains(part.interpolate(0.5, normalized=True)):
-            continue
-        u = (q - p) / length
-        if not (rim.contains(Point(p - 0.5 * t * u)) or rim.contains(Point(q + 0.5 * t * u))):
-            continue
-        if is_through_face(p, rings, t) or is_through_face(q, rings, t):
-            continue
-        cuts.append(shapely.snap(LineString([p, q]), region.boundary, 5e-3 * t))
-    return cuts
-
-
-def is_junction_piece(piece, t):
-    """Pieza del tamaño de un encuentro: lado mayor <= 1.6 t y área < 1.25 t²."""
-    xs, ys = piece.minimum_rotated_rectangle.exterior.coords.xy
-    sides = [math.hypot(xs[j + 1] - xs[j], ys[j + 1] - ys[j]) for j in range(2)]
-    return max(sides) <= 1.6 * t and piece.area < 1.25 * t * t
-
-
-def merge_junctions(pieces, t):
-    """Une cada encuentro (pieza chica) a la pieza vecina de mayor área."""
-    tree = shapely.STRtree(pieces)
-    parent = list(range(len(pieces)))
-
-    def root(i):
-        while parent[i] != i:
-            i = parent[i]
-        return i
-
-    for i in sorted(range(len(pieces)), key=lambda i: pieces[i].area):
-        if not is_junction_piece(pieces[i], t):
-            continue
-        neighbors = [j for j in tree.query(pieces[i], predicate="intersects")
-                     if j != i and pieces[i].intersection(pieces[j]).length > 1e-6]
-        if neighbors:
-            parent[root(i)] = root(max(neighbors, key=lambda j: pieces[j].area))
-
-    groups = defaultdict(list)
-    for i, piece in enumerate(pieces):
-        groups[root(i)].append(piece)
-    return [unary_union(group) for group in groups.values()]
 
 
 # ============================================================================
@@ -923,19 +829,24 @@ class BandClusterDetector(SymbolDetector):
 
 
 class WallDetector(SymbolDetector):
-    """Un polígono por pared, con el criterio de "pared pasante".
+    """Un polígono por pared, como en BLD-AR: donde hay columna no hay pared.
 
     Las paredes se dibujan como sus dos caras más los cierres. Se rellena el
-    área angosta entre las caras y se corta en los encuentros prolongando las
-    caras: en una T la pared que sigue de largo queda entera y la que llega
-    termina en su cara; en una L la esquina queda en la pared de mayor área.
+    área angosta entre las caras y se le restan las columnas, así que cada
+    pared se corta solo en las columnas, las aberturas y el borde del plano, y
+    las L y T quedan en un mismo polígono.
     """
 
     SIMPLIFY_TOLERANCE = 0.05
 
-    def __init__(self, label, selection, border):
+    def __init__(self, label, selection, border, columns):
         super().__init__(label, selection)
         self.border = border
+        self.columns = columns
+
+    def detect(self, elements):
+        self.column_polygons = [d["polygon"] for d in self.columns.detect(elements)]
+        return super().detect(elements)
 
     def build_polygons(self, selected):
         lines = [line for line in (wall_line(e) for e in selected if e["type"] == "path")
@@ -947,21 +858,12 @@ class WallDetector(SymbolDetector):
         solids = [s for s in (element_to_polygon(e) for e in selected if e["type"] != "path")
                   if is_valid_polygon(s)]
         region = unary_union([wall_region(lines, tree, self.border, t)] + solids)
-
-        pieces = []
-        for poly in iter_polygons(region):
-            near = [lines[i] for i in tree.query(poly, predicate="dwithin", distance=1e-2 * t)]
-            cuts = junction_cuts(near, poly, t)
-            parts = geometry_parts(split(poly, MultiLineString(cuts))) if cuts else [poly]
-            pieces.extend(part for part in parts if is_valid_polygon(part))
-        if not pieces:
-            return []
+        region = region.difference(unary_union(self.column_polygons))
 
         polygons = []
-        for wall in merge_junctions(pieces, t):
-            for part in iter_polygons(wall):
-                if part.area >= 0.1 * t * t:
-                    polygons.extend(simplify_and_split(part, self.SIMPLIFY_TOLERANCE))
+        for part in iter_polygons(region):
+            if part.area >= 0.1 * t * t:
+                polygons.extend(simplify_and_split(part, self.SIMPLIFY_TOLERANCE))
         return polygons
 
 
@@ -1058,6 +960,7 @@ def build_detectors(border):
 
     El orden define el orden de las formas en el JSON de salida.
     """
+    columns = ColumnDetector("column", ColumnLayerSelection(), border)
     return [
         InstanceGroupDetector("toilet", SemanticIdSelection("toilet")),
         InstanceGroupDetector("single_door", SemanticIdSelection("single_door")),
@@ -1071,8 +974,8 @@ def build_detectors(border):
         InstanceGroupDetector("blind_window", SemanticIdSelection("blind_window")),
         InstanceGroupDetector("opening_symbol", SemanticIdSelection("opening_symbol")),
         BandClusterDetector("curtwall", SemanticIdSelection("curtwall"), line_buffer=1.5),
-        WallDetector("wall", SemanticIdSelection("wall"), border),
-        ColumnDetector("column", ColumnLayerSelection(), border),
+        WallDetector("wall", SemanticIdSelection("wall"), border, columns),
+        columns,
         InstanceGroupDetector("table", CompositeSelection([
             SemanticIdSelection("table"),
             InkscapeLabelSelection("table", only_unlabeled=False),
