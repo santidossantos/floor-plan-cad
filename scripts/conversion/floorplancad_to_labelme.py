@@ -82,6 +82,14 @@ INKSCAPE_LABEL_FALLBACK = {
 COLUMN_LAYER = re.compile(r"(?<![a-z])col(umn|um|u|s)?(?![a-z])|柱|^0?p?-?gzz?$", re.IGNORECASE)
 NOT_COLUMN_LAYER = re.compile(r"柱网|柱饰|不可见|虚线|dash|文字|text|卷帘", re.IGNORECASE)
 
+# Capas de muros cuyos trazos sin semantic-id pueden ser muros sin etiquetar (ver docs/PAREDES.md).
+# Se excluyen muros cortina, terminaciones, rayados, huecos, líneas ocultas, textos y muros móviles.
+WALL_LAYER = re.compile(r"wall|墙", re.IGNORECASE)
+NOT_WALL_LAYER = re.compile(r"幕墙|curt|完成面|fnsh|finish|patt|hatch|hath|hatc|hach|填充|留洞|不可见|"
+                            r"虚线|dash|text|文字|move", re.IGNORECASE)
+# Un plano al que le falta al menos esta parte de su pared se marca para sacarlo del dataset
+MAX_MISSING_WALL = 0.25
+
 # Los trazos finos antialiasados casi nunca llegan a alfa 255 y quedarían gris
 # claro. Amplificar el alfa los lleva a casi negro sin perder el borde suave.
 INK_GAIN = 4
@@ -507,6 +515,36 @@ def wall_region(lines, tree, border, t):
     """
     faces = closed_faces(lines + end_caps(lines, tree, t) + [border.exterior])
     return unary_union([face for face in faces if is_thin(face, t)])
+
+
+def missing_wall(elements, walls, columns, border):
+    """Pared sin etiquetar respecto de la etiquetada (infinito si no hay pared etiquetada).
+
+    Son las franjas angostas que forman los trazos sin semantic-id de las capas
+    de muros, fuera de las paredes y columnas etiquetadas. Los pisos y rayados
+    de esas capas forman manchas anchas y no cuentan.
+    """
+    def wall_layer(element):
+        layer = cad_layer(element["inkscape_label"])
+        return WALL_LAYER.search(layer) and not NOT_WALL_LAYER.search(layer)
+
+    unlabeled = [line for line in (wall_line(e) for e in elements
+                                   if e["semantic_id"] is None and e["type"] == "path" and wall_layer(e))
+                 if line is not None]
+    if not unlabeled:
+        return 0.0
+    labeled = [line for line in (wall_line(e) for e in elements
+                                 if e["semantic_id"] == SEMANTIC_IDS["wall"] and e["type"] == "path")
+               if line is not None]
+    t = estimate_wall_thickness(labeled or unlabeled)
+    lines = unlabeled + labeled
+    labeled_area = unary_union(walls)
+    region = wall_region(lines, shapely.STRtree(lines), border, t)
+    missing = region.difference(labeled_area.buffer(0.05 * t)).difference(unary_union(columns))
+    area = sum(p.area for p in iter_polygons(missing) if p.area >= t * t and is_thin(p, t))
+    if area == 0:
+        return 0.0
+    return area / labeled_area.area if labeled_area.area > 0 else math.inf
 
 
 # ============================================================================
@@ -1026,11 +1064,11 @@ def polygon_to_labelme_shape(polygon, label, vb_w, vb_h, img_w, img_h):
     }
 
 
-def write_labelme_json(path, image_name, img_w, img_h, shapes):
-    """Escribe las formas en un JSON con formato LabelMe."""
+def write_labelme_json(path, image_name, img_w, img_h, shapes, flags):
+    """Escribe las formas y las marcas del plano en un JSON con formato LabelMe."""
     data = {
         "version": "5.0.1",
-        "flags": {},
+        "flags": flags,
         "shapes": shapes,
         "imagePath": image_name,
         "imageData": None,
@@ -1077,9 +1115,10 @@ def process_files(input_dir, output_dir):
 
         img_w, img_h = Image.open(pngs[name]).size
         vb_w, vb_h, elements = parse_svg(svg_path)
+        border = box(0, 0, vb_w, vb_h)
 
         detections = [detection
-                      for detector in build_detectors(box(0, 0, vb_w, vb_h))
+                      for detector in build_detectors(border)
                       for detection in detector.detect(elements)]
 
         shapes = [
@@ -1087,8 +1126,13 @@ def process_files(input_dir, output_dir):
             for d in detections
         ]
 
+        # floorplancad_labeled_to_yolo.py saca del dataset los planos marcados
+        polygons = lambda label: [d["polygon"] for d in detections if d["label"] == label]
+        missing = missing_wall(elements, polygons("wall"), polygons("column"), border)
+        flags = {"muros_sin_etiquetar": bool(missing >= MAX_MISSING_WALL)}
+
         out_path = os.path.join(output_dir, f"{name}.json")
-        write_labelme_json(out_path, os.path.basename(pngs[name]), img_w, img_h, shapes)
+        write_labelme_json(out_path, os.path.basename(pngs[name]), img_w, img_h, shapes, flags)
 
         out_png_path = os.path.join(output_dir, os.path.basename(pngs[name]))
         normalize_image(Image.open(pngs[name])).save(out_png_path)

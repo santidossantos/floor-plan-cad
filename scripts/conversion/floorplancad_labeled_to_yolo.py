@@ -23,7 +23,7 @@ TEST_FRACTION = 0.1
 # El id de cada clase es su posición en la lista, sin importar qué clases traiga la entrada
 CLASSES = [
     "TV_cabinet", "airconditioner", "bath", "bath_tub", "bay_window", "bed",
-    "bedside_cupboard", "blind_window", "chair", "curtwall", "double_door",
+    "bedside_cupboard", "blind_window", "chair", "column", "curtwall", "double_door",
     "elevator", "escalator", "gas_stove", "opening_symbol", "railing",
     "refrigerator", "single_door", "sink", "sliding_door", "sofa",
     "squat_toilet", "stair", "table", "toilet", "urinal", "wall", "wardrobe",
@@ -47,6 +47,12 @@ def list_annotation_bases(folder):
 def load_labelme_json(json_path):
     with open(json_path, "r") as f:
         return json.load(f)
+
+
+def has_unlabeled_walls(folder, base):
+    """Indica si floorplancad_to_labelme.py marcó el plano con muros sin etiquetar (docs/PAREDES.md)."""
+    flags = load_labelme_json(os.path.join(folder, base + ".json")).get("flags", {})
+    return flags.get("muros_sin_etiquetar", False)
 
 
 # ----------------------------------------------------------------------------
@@ -178,17 +184,22 @@ def build_yolo_dataset(input_folders, output_folder, val_fraction, test_fraction
         os.makedirs(os.path.join(output_folder, "images", split_name), exist_ok=True)
         os.makedirs(os.path.join(output_folder, "labels", split_name), exist_ok=True)
 
-    train_set, val_set, test_set = split_dataset(items, val_fraction, test_fraction)
+    # Los planos con muros sin etiquetar se sacan después del split, para que el resto no cambie de split
+    full = dict(zip(("train", "val", "test"), split_dataset(items, val_fraction, test_fraction)))
+    splits = {name: [item for item in split if not has_unlabeled_walls(*item)]
+              for name, split in full.items()}
 
-    print(f"\n📂 Split ({len(items)} drawings):")
-    for name, split in [("Train", train_set), ("Val", val_set), ("Test", test_set)]:
-        print(f"   {name}: {len(split)} drawings ({len(split) / len(items):.0%})")
+    kept = sum(len(split) for split in splits.values())
+    print(f"\n📂 Split ({kept} drawings; {len(items) - kept} removed for unlabeled walls):")
+    for name, split in splits.items():
+        print(f"   {name.capitalize()}: {len(split)} drawings ({len(split) / kept:.0%}), "
+              f"{len(full[name]) - len(split)} removed")
 
-    for split, split_name in [(train_set, "train"), (val_set, "val"), (test_set, "test")]:
+    for split_name, split in splits.items():
         for folder, base in split:
             export_sample(folder, base, split_name, output_folder)
 
-    write_dataset_yaml(output_folder, has_test=len(test_set) > 0)
+    write_dataset_yaml(output_folder, has_test=len(splits["test"]) > 0)
     print("\n✔ YOLO dataset generated")
 
 

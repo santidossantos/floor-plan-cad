@@ -25,7 +25,7 @@ datasets/
 
 ### 1. SVG → LabelMe
 
-Genera las anotaciones LabelMe JSON a partir de cada par SVG/PNG y guarda cada PNG con fondo blanco y líneas oscuras, como en los planos analógicos (ver `docs/NORMALIZACION.md`). Cada carpeta de entrada se escribe en `datasets/floor-plan-cad-labelme/<carpeta>`.
+Genera las anotaciones LabelMe JSON a partir de cada par SVG/PNG y guarda cada PNG con fondo blanco y líneas oscuras, como en los planos analógicos (ver `docs/NORMALIZACION.md`). Cada carpeta de entrada se escribe en `datasets/floor-plan-cad-labelme/<carpeta>`. Las columnas y las paredes siguen el criterio de BLD-AR (`docs/COLUMNAS.md`, `docs/PAREDES.md`), y cada JSON lleva el flag `muros_sin_etiquetar` si al plano le falta al menos un 25 % de pared.
 
 ```bash
 python scripts/conversion/floorplancad_to_labelme.py \
@@ -35,7 +35,7 @@ python scripts/conversion/floorplancad_to_labelme.py \
 
 ### 2. LabelMe → YOLO-seg
 
-Junta las carpetas y las divide al azar en train/val/test (80/10/10). La carpeta de `--output` debe estar vacía o no existir.
+Junta las carpetas y las divide al azar en train/val/test (80/10/10); después saca los planos marcados con `muros_sin_etiquetar`, así el resto no cambia de split. Las clases y las cantidades están en `docs/DATASET.md`. La carpeta de `--output` debe estar vacía o no existir.
 
 ```bash
 python scripts/conversion/floorplancad_labeled_to_yolo.py \

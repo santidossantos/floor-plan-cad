@@ -267,7 +267,7 @@
     ],
     "verificacion": "El yaml del dataset tiene 31 clases, el split es igual al anterior sin los planos con ≥ 25 % de pared faltante y las instancias por clase quedan documentadas",
     "requiere_servidor": false,
-    "status": "not started"
+    "status": "in progress"
   },
   {
     "id": "entrenamiento-columnas",
