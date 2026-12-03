@@ -237,7 +237,7 @@
     ],
     "verificacion": "En una muestra de planos, ninguna pared se superpone con una columna y las paredes cortan como en BLD-AR (comparación visual aprobada por el usuario); docs/PAREDES.md tiene la tabla que compara los dos conjuntos",
     "requiere_servidor": false,
-    "status": "in progress"
+    "status": "done"
   },
   {
     "id": "muros-sin-etiquetar-floorplancad",
@@ -251,7 +251,7 @@
     ],
     "verificacion": "La decisión queda aprobada por el usuario y documentada en docs/PAREDES.md, con la cantidad de planos afectados en train y en test",
     "requiere_servidor": false,
-    "status": "not started"
+    "status": "done"
   },
   {
     "id": "regenerar-datasets-columnas",
@@ -259,12 +259,13 @@
     "descripcion": "Agregar column a las clases del dataset YOLO (CLASSES en floorplancad_labeled_to_yolo.py) y regenerar los datasets LabelMe y YOLO con el etiquetado nuevo de column y wall",
     "pasos": [
       "Agregar column a CLASSES",
+      "Pasar a scripts/conversion/ la medida de pared faltante (hoy en datasets/revision_muros/faltante.py) y hacer que floorplancad_labeled_to_yolo.py saque, después de armar el split, los planos con ≥ 25 % de pared faltante (docs/PAREDES.md)",
       "Regenerar los LabelMe de train-00, train-01 y test-00, y el dataset YOLO",
-      "Comprobar que el split es el mismo que antes (mismos planos en train, val y test) y contar las instancias por clase, antes y después",
+      "Comprobar que el split es el mismo que antes (mismos planos en train, val y test, sin los sacados) y contar las instancias por clase, antes y después",
       "El usuario sube el dataset al servidor",
       "Actualizar README.md"
     ],
-    "verificacion": "El yaml del dataset tiene 31 clases, el split es igual al anterior y las instancias por clase quedan documentadas",
+    "verificacion": "El yaml del dataset tiene 31 clases, el split es igual al anterior sin los planos con ≥ 25 % de pared faltante y las instancias por clase quedan documentadas",
     "requiere_servidor": false,
     "status": "not started"
   },
