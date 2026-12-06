@@ -1,12 +1,11 @@
-"""Pasa las láminas elegidas de Binder1552.pdf a tiles de 1024 px.
+"""Pasa 20 láminas de Binder1552.pdf a tiles de 1024 px.
 
 Cada lámina se rasteriza a 1 cm por píxel, como FloorPlanCAD en 1024 px:
-dpi = 2.54 × escala, con la escala de la lámina en --pages. Los tiles del
-borde se completan con blanco.
+dpi = 2.54 × escala. Los tiles del borde se completan con blanco y los tiles
+en blanco se descartan.
 """
 
 import argparse
-import csv
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,6 +18,21 @@ Image.MAX_IMAGE_PIXELS = None
 
 TILE = 1024
 CM_PER_INCH = 2.54
+# Un tile sin ningún píxel más oscuro que esto está en blanco; 200 conserva las líneas gris claro
+INK = 200
+
+# Página del PDF -> escala (1:N). Láminas con mobiliario; la p1 es la única con camas dibujadas.
+# La escala sale del rótulo o, si falta o no coincide, de la puerta más común tomada como de 0.8 m.
+SHEETS = {
+    1: 200,                                     # Borda, sala 14 con camas
+    76: 100, 85: 100,                           # Quemados, 1° piso y planta baja
+    123: 247, 135: 250, 178: 268,               # Muñiz
+    666: 67, 669: 72, 674: 45, 676: 46,         # Elizalde
+    799: 73, 800: 89,                           # Vélez Sarsfield
+    920: 200,                                   # Ramos Mejía, consultas externas
+    1277: 200, 1279: 200,                       # Edificio nuevo (plano IN-HS)
+    1461: 83, 1462: 195, 1464: 169, 1467: 250, 1469: 124,  # Pirovano
+}
 
 
 def render(pdf, page, dpi, folder):
@@ -42,26 +56,24 @@ def tiles(image):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert the selected Binder1552 sheets to 1024 px tiles")
+    parser = argparse.ArgumentParser(description="Convert 20 Binder1552 sheets to 1024 px tiles")
     parser.add_argument("--pdf", required=True, help="Path to Binder1552.pdf")
-    parser.add_argument("--pages", required=True, help="CSV with the columns pagina and escala")
     parser.add_argument("--output", required=True, help="Output folder for the tiles")
     args = parser.parse_args()
 
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    with open(args.pages, newline="") as f:
-        sheets = list(csv.DictReader(f))
-
     with tempfile.TemporaryDirectory() as folder:
-        for sheet in sheets:
-            page = int(sheet["pagina"])
-            image = render(args.pdf, page, CM_PER_INCH * int(sheet["escala"]), folder)
-            count = 0
+        for page, scale in SHEETS.items():
+            image = render(args.pdf, page, CM_PER_INCH * scale, folder)
+            count = blank = 0
             for row, col, tile in tiles(image):
+                if not (tile < INK).any():
+                    blank += 1
+                    continue
                 Image.fromarray(tile).save(output / f"p{page:04d}_{row:02d}_{col:02d}.png")
                 count += 1
-            print(f"p{page}: {image.shape[1]} x {image.shape[0]} px, {count} tiles")
+            print(f"p{page}: {image.shape[1]} x {image.shape[0]} px, {count} tiles, {blank} en blanco descartados")
 
 
 if __name__ == "__main__":

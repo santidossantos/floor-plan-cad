@@ -407,13 +407,13 @@
   {
     "id": "inferencia-binder1552",
     "categoria": "evaluacion",
-    "descripcion": "¿Qué detecta el modelo en planos reales de hospitales? Inferencia sin métricas (no hay etiquetas) sobre 97 imágenes de datasets/Binder1552.pdf, cortadas en tiles de 1024 px, el tamaño con el que se entrenó el modelo",
+    "descripcion": "¿Qué detecta el modelo en planos reales de hospitales? Inferencia sin métricas (no hay etiquetas) sobre 20 láminas de datasets/Binder1552.pdf, cortadas en tiles de 1024 px, el tamaño con el que se entrenó el modelo",
     "pasos": [
-      "Seleccionar del PDF 100 imágenes, preferentemente plantas con mobiliario y de hospitales, sin cortes",
-      "Preseleccionar por el texto del rótulo y revisar miniaturas; la lista de páginas elegidas, aprobada por el usuario, se guarda en un archivo versionado",
+      "Seleccionar del PDF 20 láminas, plantas de hospitales con mobiliario y, si hay, camas de hospital, sin cortes",
+      "Preseleccionar por el texto del rótulo y revisar miniaturas; la lista de páginas elegidas, aprobada por el usuario, va dentro del script de conversión",
       "Elegir la resolución de cada lámina para que quede a 1 cm por píxel, como FloorPlanCAD en 1024 px (muros de ~18 px, puertas de ~89 px): dpi = 2.54 × escala; la escala sale del rótulo, verificada midiendo una puerta, o de la puerta si el rótulo no la tiene",
       "Crear un script de conversión que pase las imágenes seleccionadas del PDF a tiles de 1024 px",
-      "Definir el solapamiento entre tiles y descartar los tiles en blanco o con solo rótulo o márgenes",
+      "Descartar en el script los tiles en blanco",
       "Probar el script de conversión localmente con pocas láminas",
       "Crear el notebook de inferencia en scripts/evaluation/, con la corrida 01-YOLO26l-SEG-1024, que muestre imagen por imagen lo inferido, como evaluate_bld_ar_unlabeled_too.ipynb",
       "En el notebook, mostrar el tile y su predicción lado a lado; mostrar uno y guardar todos en un .zip",
