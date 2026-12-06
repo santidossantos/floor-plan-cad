@@ -30,3 +30,5 @@ runs/*
 # OS
 .DS_Store
 Thumbs.db
+
+CURRENT-PLAN.md

@@ -259,7 +259,7 @@
     "descripcion": "Agregar column a las clases del dataset YOLO (CLASSES en floorplancad_labeled_to_yolo.py) y regenerar los datasets LabelMe y YOLO con el etiquetado nuevo de column y wall",
     "pasos": [
       "Agregar column a CLASSES",
-      "Pasar a scripts/conversion/ la medida de pared faltante (hoy en datasets/revision_muros/faltante.py) y hacer que floorplancad_labeled_to_yolo.py saque, después de armar el split, los planos con ≥ 25 % de pared faltante (docs/PAREDES.md)",
+      "Pasar a scripts/conversion/ la medida de pared faltante (hoy en datasets/revision-muros/faltante.py) y hacer que floorplancad_labeled_to_yolo.py saque, después de armar el split, los planos con ≥ 25 % de pared faltante (docs/PAREDES.md)",
       "Regenerar los LabelMe de train-00, train-01 y test-00, y el dataset YOLO",
       "Comprobar que el split es el mismo que antes (mismos planos en train, val y test, sin los sacados) y contar las instancias por clase, antes y después",
       "El usuario sube el dataset al servidor",
@@ -267,7 +267,7 @@
     ],
     "verificacion": "El yaml del dataset tiene 31 clases, el split es igual al anterior sin los planos con ≥ 25 % de pared faltante y las instancias por clase quedan documentadas",
     "requiere_servidor": false,
-    "status": "in progress"
+    "status": "paused"
   },
   {
     "id": "entrenamiento-columnas",
@@ -403,5 +403,25 @@
     "verificacion": "El impacto del corte en el AP50-Seg de pared de BLD-AR queda anotado en docs/CAIDA_RENDIMIENTO_BLDAR.md (sección 2.2), en la columna de impacto de la tabla de hipótesis",
     "requiere_servidor": true,
     "status": "not started"
+  },
+  {
+    "id": "inferencia-binder1552",
+    "categoria": "evaluacion",
+    "descripcion": "¿Qué detecta el modelo en planos reales de hospitales? Inferencia sin métricas (no hay etiquetas) sobre 97 imágenes de datasets/Binder1552.pdf, cortadas en tiles de 1024 px, el tamaño con el que se entrenó el modelo",
+    "pasos": [
+      "Seleccionar del PDF 100 imágenes, preferentemente plantas con mobiliario y de hospitales, sin cortes",
+      "Preseleccionar por el texto del rótulo y revisar miniaturas; la lista de páginas elegidas, aprobada por el usuario, se guarda en un archivo versionado",
+      "Elegir la resolución de cada lámina para que quede a 1 cm por píxel, como FloorPlanCAD en 1024 px (muros de ~18 px, puertas de ~89 px): dpi = 2.54 × escala; la escala sale del rótulo, verificada midiendo una puerta, o de la puerta si el rótulo no la tiene",
+      "Crear un script de conversión que pase las imágenes seleccionadas del PDF a tiles de 1024 px",
+      "Definir el solapamiento entre tiles y descartar los tiles en blanco o con solo rótulo o márgenes",
+      "Probar el script de conversión localmente con pocas láminas",
+      "Crear el notebook de inferencia en scripts/evaluation/, con la corrida 01-YOLO26l-SEG-1024, que muestre imagen por imagen lo inferido, como evaluate_bld_ar_unlabeled_too.ipynb",
+      "En el notebook, mostrar el tile y su predicción lado a lado; mostrar uno y guardar todos en un .zip",
+      "El usuario copia los tiles al servidor (datasets/ no está en git) y corre el notebook",
+      "Documentar en docs/BINDER1552.md qué es el PDF, el criterio de selección y la resolución elegida"
+    ],
+    "verificacion": "El usuario confirma que la inferencia corrió en el servidor y revisó lo inferido imagen por imagen",
+    "requiere_servidor": true,
+    "status": "in progress"
   }
 ]
