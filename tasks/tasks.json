@@ -423,5 +423,19 @@
     "verificacion": "El usuario confirma que la inferencia corrió en el servidor y revisó lo inferido imagen por imagen",
     "requiere_servidor": true,
     "status": "in progress"
+  },
+  {
+    "id": "confianza-unica",
+    "categoria": "evaluacion",
+    "descripcion": "¿Cambian las métricas o los dibujos si todo el proyecto usa una sola confianza mínima? Pasar a 0.05 en métricas y visualizaciones",
+    "pasos": [
+      "En los 3 notebooks de entrenamiento, pasar conf=0.05 a best.val (hoy usa 0.001, el valor por defecto)",
+      "En evaluate_bldar, compare_evaluation_methods y evaluate_bld_ar_unlabeled_too, sacar VIS_CONF y dibujar con CONF = 0.05",
+      "El usuario recalcula en el servidor el test de FloorPlanCAD con conf=0.05 para las 5 corridas de docs/HISTORICO.md",
+      "Actualizar docs/HISTORICO.md con las métricas nuevas y docs/EVALUACION.md con la confianza única"
+    ],
+    "verificacion": "Todos los scripts y notebooks usan 0.05 y docs/HISTORICO.md tiene las métricas de FloorPlanCAD recalculadas con esa confianza",
+    "requiere_servidor": true,
+    "status": "not started"
   }
 ]
